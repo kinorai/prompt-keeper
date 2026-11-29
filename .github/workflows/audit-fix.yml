@@ -128,7 +128,7 @@ jobs:
       # --- on a PR opened by the built-in token. A hard failure means no PR.
       - name: Check formatting
         if: steps.diff.outputs.changed == 'true'
-        run: npx --no-install prettier --check "src/**/*.{ts,tsx,js,jsx,json,css}"
+        run: npx --no-install prettier --check .
 
       - name: Run linting
         if: steps.diff.outputs.changed == 'true'
