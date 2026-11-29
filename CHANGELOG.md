@@ -1,3 +1,5 @@
+## [0.15.15](https://github.com/kinorai/prompt-keeper/compare/v0.15.14...v0.15.15) (2026-11-29)
+
 ## [0.15.14](https://github.com/kinorai/prompt-keeper/compare/v0.15.13...v0.15.14) (2026-11-29)
 
 ## [0.15.13](https://github.com/kinorai/prompt-keeper/compare/v0.15.12...v0.15.13) (2026-11-29)
@@ -11,6 +13,4 @@
 * **migrate:** pin effect in the migrate image for GHSA-7589 ([b9f29eb](https://github.com/kinorai/prompt-keeper/commit/b9f29eb4d6b059ff28ea9fcd566654eef29fc15a))
 
 ## [0.15.11](https://github.com/kinorai/prompt-keeper/compare/v0.15.10...v0.15.11) (2026-11-22)
-
-## [0.15.10](https://github.com/kinorai/prompt-keeper/compare/v0.15.9...v0.15.10) (2026-11-22)
 
