@@ -40,7 +40,7 @@ const nextConfig: NextConfig = {
     serverActions: {
       bodySizeLimit: "100mb",
     },
-    // Next 16.5 defaults this to "security": `next dev` then writes a managed
+    // Next defaults this to "security" (16.4 and later): `next dev` writes a managed
     // block into AGENTS.md telling coding agents to run `next upgrade`
     // (vercel/next.js#103260). Versions move through Dependabot and the
     // weekly run, never from an agent prompted by the dev server.
