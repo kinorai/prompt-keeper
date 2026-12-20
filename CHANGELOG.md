@@ -1,3 +1,5 @@
+## [0.15.20](https://github.com/kinorai/prompt-keeper/compare/v0.15.19...v0.15.20) (2026-12-20)
+
 ## [0.15.19](https://github.com/kinorai/prompt-keeper/compare/v0.15.18...v0.15.19) (2026-12-20)
 
 
@@ -11,6 +13,4 @@
 ## [0.15.17](https://github.com/kinorai/prompt-keeper/compare/v0.15.16...v0.15.17) (2026-12-13)
 
 ## [0.15.16](https://github.com/kinorai/prompt-keeper/compare/v0.15.15...v0.15.16) (2026-12-07)
-
-## [0.15.15](https://github.com/kinorai/prompt-keeper/compare/v0.15.14...v0.15.15) (2026-11-29)
 
