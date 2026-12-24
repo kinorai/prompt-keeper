@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { securityHeaders } from "@/lib/content-security-policy";
 import { CSP_REPORTS } from "@/lib/defaults";
+import { parseHttpUrl } from "@/lib/http-url";
 import { API_KEY_HEADER, hasValidSession, isAuthenticated, unauthorizedResponse } from "@/lib/request-auth";
 
 // LiteLLM API routes that should use LiteLLM authentication
@@ -10,13 +11,19 @@ const LITELLM_ROUTES = ["/api/chat/completions", "/api/completions", "/api/model
 // would be discarded: don't let the check write the refresh to the database
 const SESSION_CHECK = { disableRefresh: true };
 
+/**
+ * The origins CORS_ORIGIN lists, as a browser sends them in the Origin header (scheme, host, port).
+ * An entry that isn't an http(s) URL matches nothing: "*" (the default) and a bare "example.com".
+ */
+const allowedOrigins = () =>
+  (process.env.CORS_ORIGIN ?? "*").split(",").flatMap((entry) => parseHttpUrl(entry.trim())?.origin ?? []);
+
 export async function proxy(request: NextRequest) {
   // Set CORS headers
   const response = NextResponse.next();
   const origin = request.headers.get("Origin");
-  const allowedOrigins = process.env.CORS_ORIGIN?.split(",").map((o) => o.trim()) || ["*"];
 
-  if (origin && allowedOrigins.some((allowed) => origin.endsWith(allowed))) {
+  if (origin && allowedOrigins().includes(origin)) {
     response.headers.set("Access-Control-Allow-Origin", origin);
     response.headers.set("Vary", "Origin");
   }

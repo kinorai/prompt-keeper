@@ -137,6 +137,49 @@ describe("proxy", () => {
     });
   });
 
+  describe("CORS", () => {
+    const configured = process.env.CORS_ORIGIN;
+
+    afterEach(() => {
+      if (configured === undefined) delete process.env.CORS_ORIGIN;
+      else process.env.CORS_ORIGIN = configured;
+    });
+
+    const allowedOrigin = async (corsOrigin: string | undefined, origin: string) => {
+      if (corsOrigin === undefined) delete process.env.CORS_ORIGIN;
+      else process.env.CORS_ORIGIN = corsOrigin;
+      const response = await proxy(request("/api/healthz", { headers: { Origin: origin } }));
+      return response.headers.get("access-control-allow-origin");
+    };
+
+    it.each([
+      ["https://example.com", "https://example.com"],
+      ["https://example.com/", "https://example.com"],
+      ["https://example.com:443", "https://example.com"],
+      ["https://other.test, http://localhost:5173", "http://localhost:5173"],
+    ])("with CORS_ORIGIN=%s allows %s", async (corsOrigin, origin) => {
+      expect(await allowedOrigin(corsOrigin, origin)).toBe(origin);
+    });
+
+    it.each([
+      ["https://example.com", "https://evilexample.com"],
+      ["https://example.com", "https://example.com.evil.net"],
+      ["https://example.com", "https://sub.example.com"],
+      ["https://example.com", "http://example.com"],
+      ["https://example.com", "https://example.com:8443"],
+      // Entries without a scheme used to match any origin ending with them
+      ["example.com", "https://evilexample.com"],
+      ["example.com", "https://example.com"],
+      // Parses as a URL with the opaque origin "null", which a sandboxed page sends
+      ["localhost:3000", "null"],
+      ["*", "https://example.com"],
+      ["", "https://example.com"],
+      [undefined, "https://example.com"],
+    ])("with CORS_ORIGIN=%s does not allow %s", async (corsOrigin, origin) => {
+      expect(await allowedOrigin(corsOrigin, origin)).toBeNull();
+    });
+  });
+
   describe("UI routes", () => {
     it.each(["/", "/?q=secret"])("redirects %s to /login with a forged session cookie", async (path) => {
       const response = await proxy(request(path, { headers: { cookie: FORGED_COOKIE } }));
