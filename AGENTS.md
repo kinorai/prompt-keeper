@@ -21,6 +21,7 @@ Prompt Keeper
 
 - Postgres is used to store the single source of truth and all the stored data.
 - Search runs in Postgres by default (src/lib/search/postgres.ts, docs/search.md). OpenSearch can index the conversations instead (SEARCH_BACKEND=opensearch), fed by the outbox worker.
+- The threat model is docs/SECURITY.md: what we protect, the risks we accept, and what needs Max. Read it before a security call.
 
 3. SYSTEM ARCHITECTURE
 
