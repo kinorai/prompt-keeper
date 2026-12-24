@@ -3,6 +3,7 @@
 import { AudioLines, Ban, FileText, Link2, Paperclip } from "lucide-react";
 
 import type { Message } from "@/components/search/conversation-card";
+import { parseHttpUrl } from "@/lib/http-url";
 
 /**
  * Payloads a message can carry besides text: web-search citations, refusals, audio, generated
@@ -32,7 +33,7 @@ const Citations: React.FC<{ annotations: unknown[] }> = ({ annotations }) => {
   const citations = annotations
     .filter(isRecord)
     .map((annotation) => (annotation as Annotation).url_citation)
-    .filter((citation): citation is { url?: string; title?: string } => Boolean(citation?.url));
+    .filter((citation): citation is { url: string; title?: string } => Boolean(citation?.url));
 
   if (citations.length === 0) return null;
 
@@ -41,14 +42,19 @@ const Citations: React.FC<{ annotations: unknown[] }> = ({ annotations }) => {
       {citations.map((citation, idx) => (
         <li key={`${citation.url}-${idx}`} className="flex items-start gap-1.5 text-xs">
           <Link2 className="mt-0.5 h-3 w-3 shrink-0 text-muted-foreground" />
-          <a
-            href={citation.url}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="min-w-0 truncate text-muted-foreground underline-offset-2 hover:underline"
-          >
-            {citation.title || citation.url}
-          </a>
+          {/* The URL is stored as the proxy received it: link http(s) only, so javascript: can't run here */}
+          {parseHttpUrl(citation.url) ? (
+            <a
+              href={citation.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="min-w-0 truncate text-muted-foreground underline-offset-2 hover:underline"
+            >
+              {citation.title || citation.url}
+            </a>
+          ) : (
+            <span className="min-w-0 truncate text-muted-foreground">{citation.title || citation.url}</span>
+          )}
         </li>
       ))}
     </ol>
