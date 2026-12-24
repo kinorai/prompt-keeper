@@ -39,6 +39,7 @@ import { buildRenderItems } from "@/lib/tool-calls";
 import { MarkdownContent } from "@/components/search/markdown-content";
 import { MessageExtras } from "@/components/search/message-extras";
 import { injectHighlightHtml, splitHighlightSegments, SEARCH_HIGHLIGHT_CLASS } from "@/lib/search-highlights";
+import { parseHttpUrl } from "@/lib/http-url";
 import { parseImageDataUrl } from "@/lib/image-types";
 
 export interface ToolCall {
@@ -689,13 +690,7 @@ function isRenderableImage(image: { url: string; renderable?: boolean }): boolea
 }
 
 function ExternalImageLink({ url }: { url: string }) {
-  const hostname = (() => {
-    try {
-      return /^https?:$/.test(new URL(url).protocol) ? new URL(url).hostname : null;
-    } catch {
-      return null;
-    }
-  })();
+  const hostname = parseHttpUrl(url)?.hostname;
   return (
     <div className="flex h-24 max-w-60 flex-col items-center justify-center gap-1 rounded-md border border-dashed border-border px-3 text-xs text-muted-foreground">
       <ImageOff className="h-5 w-5" />
