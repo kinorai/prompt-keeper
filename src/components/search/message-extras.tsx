@@ -12,7 +12,7 @@ import { parseHttpUrl } from "@/lib/http-url";
 
 interface Annotation {
   type?: string;
-  url_citation?: { url?: string; title?: string };
+  url_citation?: { url?: unknown; title?: unknown };
 }
 
 interface AudioResponse {
@@ -33,7 +33,12 @@ const Citations: React.FC<{ annotations: unknown[] }> = ({ annotations }) => {
   const citations = annotations
     .filter(isRecord)
     .map((annotation) => (annotation as Annotation).url_citation)
-    .filter((citation): citation is { url: string; title?: string } => Boolean(citation?.url));
+    .flatMap((citation) =>
+      // Stored unvalidated: rendering an object as text would crash the conversation view
+      typeof citation?.url === "string" && citation.url
+        ? [{ url: citation.url, title: typeof citation.title === "string" ? citation.title : undefined }]
+        : [],
+    );
 
   if (citations.length === 0) return null;
 
@@ -53,7 +58,9 @@ const Citations: React.FC<{ annotations: unknown[] }> = ({ annotations }) => {
               {citation.title || citation.url}
             </a>
           ) : (
-            <span className="min-w-0 truncate text-muted-foreground">{citation.title || citation.url}</span>
+            <span className="min-w-0 truncate text-muted-foreground" title={citation.url}>
+              {citation.title || citation.url}
+            </span>
           )}
         </li>
       ))}
