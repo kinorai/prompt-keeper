@@ -24,8 +24,9 @@ Ranked, most important first:
 2. **Credentials.** The callers' LiteLLM keys (they spend money), `PROMPT_KEEPER_API_KEY` (it reads and
    deletes everything), the database URL, the S3 key, user passwords and sessions (`.env.example`,
    `src/lib/request-auth.ts`).
-3. **The release pipeline.** A push to `main` publishes images (`.github/workflows/ci.yml`). Self-hosters run
-   them, and our cluster installs a new version by itself (`infra:apps/prompt-keeper/app/image.yaml`).
+3. **The release pipeline.** A push to `main` publishes a release, and a push to `develop` the `:dev` images
+   (`.github/workflows/ci.yml`). Self-hosters run the releases, and our cluster installs a new one by itself
+   (`infra:apps/prompt-keeper/app/image.yaml`).
 4. **The database's integrity.** Postgres is the only source of truth
    (`docs/adr/0002-search-runs-on-postgres.md`).
 5. **The cluster around the app.** It shares its Postgres server and its LiteLLM with other apps
@@ -92,8 +93,9 @@ must also do it before others can reach the app, and add a reverse proxy that do
 - Other API routes need the API key or a session checked in the database. The search and delete handlers check
   again with `requireAuth`, in case the proxy's matcher changes.
 - The API key is compared in constant time. A value starting with `change-me` never works.
-- No CORS header is sent by default. `CORS_ORIGIN` lists exact origins (`src/proxy.ts`): `*` or a bare host
-  matches nothing. CORS is still not an access control: the API key or the session is.
+- No `Access-Control-Allow-Origin` is sent by default, so a browser lets no other origin read a reply.
+  `CORS_ORIGIN` lists exact origins (`src/proxy.ts`): `*` or a bare host matches nothing. CORS is
+  still not an access control: the API key or the session is.
 
 **Accounts** (`src/lib/auth.ts`)
 - Better Auth, with passwords and passkeys. New passwords are checked against known breaches, and the check
@@ -124,11 +126,14 @@ Content-Security-Policy only reports for now (`src/lib/content-security-policy.t
 - Actions are pinned to a commit and base images to a digest. Dependencies wait 7 days
   (`docs/adr/0004-dependencies-wait-seven-days.md`).
 - Pull requests build images without secrets and never publish (`.github/workflows/ci.yml`).
-- `security.yml` runs `npm audit`, CodeQL, and Trivy and Docker Scout on the published image.
-- **CodeQL blocks the merge**, and so the release: a repository ruleset on `main` requires CodeQL's results,
-  and refuses a pull request that adds an error or a high or critical security alert. `npm audit` and the
+- `security.yml` runs `npm audit`, CodeQL, and Trivy and Docker Scout on the app's `:latest` image. The image
+  scans do not cover the migrate and outbox-worker images.
+- **CodeQL blocks the merge**, and so the release: its pull request check fails on a new error or a high or
+  critical security alert, and the maintainer's agents merge only on green CI. No ruleset enforces it:
+  GitHub's code scanning rule also refuses the release job's direct push to `main`. `npm audit` and the
   image scans do not block: a new advisory with no fix would otherwise stop every release.
-- `audit-fix.yml` is started by hand. The job that runs npm code has a read-only token.
+- `audit-fix.yml` is started by hand. The job that runs npm code has a read-only token. The built-in token
+  opens its pull request, which starts no CI: close and reopen it to get CodeQL's check before the merge.
 
 ## 5. Accepted risks
 
