@@ -4,7 +4,8 @@ This document says what Prompt Keeper protects, from whom, and which risks we ac
 the AI agents who work in this repo. Use it to judge a change: be strict about what is listed here, and do not
 add friction for what is not.
 
-It is not a policy for reporting vulnerabilities; the repo has none yet. "I infer" marks what was
+To report a vulnerability, follow the root `SECURITY.md`: a private security advisory, never a public
+issue. "I infer" marks what was
 not confirmed in code or configuration. Paths starting with `infra:` are in the maintainer's private
 infrastructure repo, under the cluster's directory. **This repo and its docs site are public**
 (`.github/workflows/docs.yml` publishes `docs/`): never write a hostname, an address or an unfixed exploitable
@@ -91,8 +92,8 @@ must also do it before others can reach the app, and add a reverse proxy that do
 - Other API routes need the API key or a session checked in the database. The search and delete handlers check
   again with `requireAuth`, in case the proxy's matcher changes.
 - The API key is compared in constant time. A value starting with `change-me` never works.
-- No CORS header is sent by default. `CORS_ORIGIN` matches the end of the origin, so do not treat it as an
-  access control.
+- No CORS header is sent by default. `CORS_ORIGIN` lists exact origins (`src/proxy.ts`): `*` or a bare host
+  matches nothing. CORS is still not an access control: the API key or the session is.
 
 **Accounts** (`src/lib/auth.ts`)
 - Better Auth, with passwords and passkeys. New passwords are checked against known breaches, and the check
@@ -123,8 +124,10 @@ Content-Security-Policy only reports for now (`src/lib/content-security-policy.t
 - Actions are pinned to a commit and base images to a digest. Dependencies wait 7 days
   (`docs/adr/0004-dependencies-wait-seven-days.md`).
 - Pull requests build images without secrets and never publish (`.github/workflows/ci.yml`).
-- `security.yml` runs `npm audit`, CodeQL, and Trivy and Docker Scout on the published image. **It does not
-  block a release:** the release job in `ci.yml` waits for lint and tests only.
+- `security.yml` runs `npm audit`, CodeQL, and Trivy and Docker Scout on the published image.
+- **CodeQL blocks the merge**, and so the release: a repository ruleset on `main` requires CodeQL's results,
+  and refuses a pull request that adds an error or a high or critical security alert. `npm audit` and the
+  image scans do not block: a new advisory with no fix would otherwise stop every release.
 - `audit-fix.yml` is started by hand. The job that runs npm code has a read-only token.
 
 ## 5. Accepted risks
@@ -132,13 +135,18 @@ Content-Security-Policy only reports for now (`src/lib/content-security-policy.t
 These follow from how the app is built today. Do not raise them as findings, and do not add code against them,
 unless Max decides otherwise:
 
-- **Every account sees every conversation.** No per-user ownership, roles or sharing.
+- **Every account sees every conversation.** No per-user ownership, roles or sharing. This stays as it is.
+- **LLM clients share one LiteLLM key.** A key per client needs a database for LiteLLM. Revisit if a client
+  leaves Max's control.
 - **The API key is all-powerful.** One key, no scopes, no expiry.
 - **Conversations are stored in clear, secrets included.** Search needs the text.
 - **Small disclosures.** `/api/readyz` tells anyone if search and LiteLLM are up. LiteLLM's error text reaches
   the caller. The caller-key hash has no salt (real keys are random).
 - **A signed-in user can run slow searches.** The caps above are enough.
 - **The CSP allows `'unsafe-inline'`.** Nonces would make every page render per request.
+- **The CSP only reports.** It starts to block after one week with no report except browser extensions, as
+  `README.md` says. Reports are logged at `warn`, so our deployment runs at `LOG_LEVEL: warn`
+  (`infra:apps/prompt-keeper/app/helmrelease.yaml`).
 - **Deleted conversations stay in our backups** until those expire (`infra:infrastructure/postgres/README.md`,
   30 days on the database's main backup).
 - **A scanner finding in code we never run**, such as `npm` inside the base image or a development dependency.
