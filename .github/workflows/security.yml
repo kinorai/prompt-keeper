@@ -78,7 +78,6 @@ jobs:
     name: Docker Image Scan
     runs-on: ubuntu-latest
     if: github.event_name != 'pull_request'  # Only run on main branch pushes and scheduled runs
-    needs: dependency-scan  # Ensure this runs after dependency scan
     permissions:
       security-events: write
       actions: read
