@@ -13,10 +13,14 @@ const SESSION_CHECK = { disableRefresh: true };
 
 /**
  * The origins CORS_ORIGIN lists, as a browser sends them in the Origin header (scheme, host, port).
- * An entry that isn't an http(s) URL matches nothing: "*" (the default) and a bare "example.com".
+ * An http(s) entry is normalized (no trailing slash or default port). Any other is compared as written:
+ * "app://obsidian.md" matches that origin, "*" and a bare "example.com" match nothing.
  */
 const allowedOrigins = () =>
-  (process.env.CORS_ORIGIN ?? "*").split(",").flatMap((entry) => parseHttpUrl(entry.trim())?.origin ?? []);
+  (process.env.CORS_ORIGIN ?? "")
+    .split(",")
+    .map((entry) => entry.trim())
+    .map((entry) => parseHttpUrl(entry)?.origin ?? entry);
 
 export async function proxy(request: NextRequest) {
   // Set CORS headers

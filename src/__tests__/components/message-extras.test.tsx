@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { MessageExtras } from "@/components/search/message-extras";
 
-const renderCitation = (url: string, title?: string) =>
+const renderCitation = (url: unknown, title?: unknown) =>
   renderToStaticMarkup(
     <MessageExtras
       message={{
@@ -27,10 +27,16 @@ describe("MessageExtras citations", () => {
     },
   );
 
-  it("keeps the title of a citation it does not link", () => {
+  it("ignores a url or title that is not a string", () => {
+    expect(renderCitation({ a: 1 })).not.toContain("<li");
+    expect(renderCitation("https://example.com/page", { a: 1 })).toContain(">https://example.com/page</a>");
+  });
+
+  it("keeps the title and url of a citation it does not link", () => {
     const html = renderCitation("javascript:alert(1)", "Source");
 
     expect(html).not.toContain("<a");
     expect(html).toContain("Source");
+    expect(html).toContain('title="javascript:alert(1)"');
   });
 });

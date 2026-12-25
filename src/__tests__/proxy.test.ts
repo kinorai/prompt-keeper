@@ -157,6 +157,8 @@ describe("proxy", () => {
       ["https://example.com/", "https://example.com"],
       ["https://example.com:443", "https://example.com"],
       ["https://other.test, http://localhost:5173", "http://localhost:5173"],
+      // Desktop apps and browser extensions send their own scheme
+      ["https://other.test, app://obsidian.md", "app://obsidian.md"],
     ])("with CORS_ORIGIN=%s allows %s", async (corsOrigin, origin) => {
       expect(await allowedOrigin(corsOrigin, origin)).toBe(origin);
     });
