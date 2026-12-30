@@ -1,15 +1,22 @@
+import dynamic from "next/dynamic";
 import { Label } from "@/components/ui/label";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Slider } from "@/components/ui/slider";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Calendar, Filter, SlidersHorizontal } from "lucide-react";
 import { FilterBadge } from "@/components/badges";
-import { RangeCalendarWithPresets } from "@/components/ui/range-calendar-with-presets";
 import type { DateRange } from "react-day-picker";
 import { labelForTimeRange, toCustomRangeFromDateRange, toDateRange } from "@/lib/date";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Button } from "@/components/ui/button";
 import { DEFAULT_ROLES, FILTERS_DEFAULTS, SEARCH_LIMITS } from "@/lib/defaults";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+
+// The date picker loads when the filters open
+const RangeCalendarWithPresets = dynamic(
+  () => import("@/components/ui/range-calendar-with-presets").then((module) => module.RangeCalendarWithPresets),
+  { loading: () => <Skeleton className="h-80 w-full rounded-lg" /> },
+);
 
 interface CustomRange {
   start: string;

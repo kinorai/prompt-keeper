@@ -1,5 +1,4 @@
 import { Search, X } from "lucide-react";
-import * as motion from "motion/react-client";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 
@@ -53,15 +52,12 @@ export function SearchBar({ query, onQueryChange, onSearch, isCompact = false }:
           onClick={onSearch}
           className={`${
             isCompact ? "h-9 w-9 px-0" : "h-10 sm:h-11 px-4 sm:px-5"
-          } rounded-md shadow-sm flex items-center justify-center transition-none`}
-          asChild
+          } rounded-md shadow-sm flex items-center justify-center transition-transform active:scale-[0.85]`}
         >
-          <motion.button whileTap={{ scale: 0.85 }}>
-            <span className="flex items-center justify-center">
-              <Search className="h-4 w-4" />
-              {!isCompact && <span className="ml-1">Search</span>}
-            </span>
-          </motion.button>
+          <span className="flex items-center justify-center">
+            <Search className="h-4 w-4" />
+            {!isCompact && <span className="ml-1">Search</span>}
+          </span>
         </Button>
       </div>
     </div>
