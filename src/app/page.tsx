@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useRef, useCallback, Suspense, useMemo } from "react";
+import { useEffect, useState, useRef, useCallback, Suspense } from "react";
 import nextDynamic from "next/dynamic";
 import { SearchBar } from "@/components/search/search-bar";
 import { SearchFilters } from "@/components/search/search-filters";
@@ -103,6 +103,8 @@ function HomeContent() {
   } | null>(null);
   const [loading, setLoading] = useState(false);
   const [initialLoad, setInitialLoad] = useState(true);
+  const hasMounted = useRef(false);
+  const latestSearch = useRef(0);
   const selectedIdFromUrl = searchParams.get("cid");
   const [isMobile, setIsMobile] = useState(false);
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
@@ -237,6 +239,10 @@ function HomeContent() {
     const shouldClearCid = isMobile && Boolean(selectedIdFromUrl);
     updateSearchParams({ preserveCid: !shouldClearCid });
 
+    // A slow search must not replace the results of a later one
+    const searchNumber = ++latestSearch.current;
+    const isLatest = () => searchNumber === latestSearch.current;
+
     setLoading(true);
     try {
       const body = {
@@ -262,6 +268,7 @@ function HomeContent() {
       }
 
       const data = await response.json();
+      if (!isLatest()) return;
 
       // Check if we have valid search results
       if (!data?.hits?.hits) {
@@ -296,29 +303,18 @@ function HomeContent() {
         took: data?.took || 0,
       });
     } catch (error) {
+      if (!isLatest()) return;
       console.error("Search error:", error);
       toast.error("Failed to search");
       setSearchResults([]);
       setSearchMetadata(null);
     } finally {
-      setLoading(false);
-      setInitialLoad(false);
+      if (isLatest()) {
+        setLoading(false);
+        setInitialLoad(false);
+      }
     }
   }, [query, timeRange, resultsSize, roles, updateSearchParams, isMobile, selectedIdFromUrl, router]);
-
-  // Create a memoized debounced function for search
-  const debouncedSearch = useMemo(() => {
-    return debounce(() => {
-      handleSearch();
-    }, SEARCH_BEHAVIOR_DEFAULTS.searchDebounceMs);
-  }, [handleSearch]);
-
-  // Debounced search for filter changes (time range, size, roles)
-  const debouncedFilterSearch = useMemo(() => {
-    return debounce(() => {
-      handleSearch();
-    }, SEARCH_BEHAVIOR_DEFAULTS.filterDebounceMs);
-  }, [handleSearch]);
 
   // Initial load search. An empty query fetches the latest conversations. On mount only: the search
   // writes the URL, which gives handleSearch a new identity, and would then run a second time.
@@ -330,35 +326,33 @@ function HomeContent() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Apply the debounced search when query changes, respecting minimum length unless query is empty
+  // Search when the query changes, once typing pauses. Not on mount, which has its own search; a query
+  // typed while that one still runs does count. Too short a query waits for more, unless it is empty.
   useEffect(() => {
-    if (!initialLoad) {
-      // Only apply debounced search after initial load has completed
-      if (query.length === 0 || query.length >= SEARCH_BEHAVIOR_DEFAULTS.minQueryLength) {
-        debouncedSearch();
-      } else {
-        debouncedSearch.cancel();
-      }
-    }
-
-    // Cleanup the debounced function on unmount or when dependencies change
-    return () => {
-      debouncedSearch.cancel();
-    };
+    if (!hasMounted.current) return;
+    if (query.length > 0 && query.length < SEARCH_BEHAVIOR_DEFAULTS.minQueryLength) return;
+    const debouncedSearch = debounce(handleSearch, SEARCH_BEHAVIOR_DEFAULTS.searchDebounceMs);
+    debouncedSearch();
+    return () => debouncedSearch.cancel();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [query]);
 
-  // Trigger search when filters change (but not on the very first mount)
+  // Search when the filters change; handleSearch clears the selection on the mobile detail view
   useEffect(() => {
-    if (!initialLoad) {
-      // Always trigger; handleSearch will clear selection on mobile detail view
-      debouncedFilterSearch();
-    }
-    return () => {
-      debouncedFilterSearch.cancel();
-    };
+    if (!hasMounted.current) return;
+    const debouncedSearch = debounce(handleSearch, SEARCH_BEHAVIOR_DEFAULTS.filterDebounceMs);
+    debouncedSearch();
+    return () => debouncedSearch.cancel();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [timeRange, resultsSize, roles]);
+
+  // After the two effects above, so they skip the mount
+  useEffect(() => {
+    hasMounted.current = true;
+    return () => {
+      hasMounted.current = false;
+    };
+  }, []);
 
   useEffect(() => {
     const onTypeToSearch = (e: KeyboardEvent) => {
