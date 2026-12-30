@@ -147,7 +147,7 @@ export const MarkdownContent: React.FC<{
 
   return (
     <div ref={containerRef} className="dark:prose-invert max-w-none prose-sm prose-ul:my-1 prose-ol:my-1 prose-li:my-0">
-      <Streamdown className="sd-prose" remarkPlugins={REMARK_PLUGINS} rehypePlugins={REHYPE_PLUGINS}>
+      <Streamdown mode="static" className="sd-prose" remarkPlugins={REMARK_PLUGINS} rehypePlugins={REHYPE_PLUGINS}>
         {normalizedContent}
       </Streamdown>
     </div>

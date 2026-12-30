@@ -32,6 +32,7 @@ export interface KebabAction {
 
 export interface KebabMenuProps {
   actions: KebabAction[];
+  onOpen?: () => void;
   align?: "start" | "end" | "center";
   buttonAriaLabel?: string;
   buttonClassName?: string;
@@ -41,6 +42,7 @@ export interface KebabMenuProps {
 
 export function KebabMenu({
   actions,
+  onOpen,
   align = "end",
   buttonAriaLabel = "Actions",
   buttonClassName,
@@ -107,7 +109,13 @@ export function KebabMenu({
 
   return (
     <>
-      <DropdownMenu open={isMenuOpen} onOpenChange={setIsMenuOpen}>
+      <DropdownMenu
+        open={isMenuOpen}
+        onOpenChange={(open) => {
+          setIsMenuOpen(open);
+          if (open) onOpen?.();
+        }}
+      >
         <DropdownMenuTrigger asChild>
           <Button
             ref={buttonRef}

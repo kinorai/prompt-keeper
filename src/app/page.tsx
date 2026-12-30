@@ -1,10 +1,11 @@
 "use client";
 
 import { useEffect, useState, useRef, useCallback, Suspense, useMemo } from "react";
+import nextDynamic from "next/dynamic";
 import { SearchBar } from "@/components/search/search-bar";
 import { SearchFilters } from "@/components/search/search-filters";
-import { ConversationCard, type Message } from "@/components/search/conversation-card";
 import { ConversationListItem } from "@/components/search/conversation-list-item";
+import { ConversationSkeleton } from "@/components/search/conversation-skeleton";
 import { Button } from "@/components/ui/button";
 import { ArrowUp, Search, MessageSquare, Settings, ChevronLeft, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { useSearchParams, useRouter, usePathname } from "next/navigation";
@@ -24,51 +25,27 @@ import {
 } from "@/lib/defaults";
 import { Separator } from "@/components/ui/separator";
 import { toast } from "sonner";
+import type { ConversationSummary } from "@/lib/search/types";
 
-// Define the types for our search results
-interface NestedInnerHit {
-  _nested?: {
-    offset?: number;
-  };
-  highlight?: {
-    content?: string[];
-    "messages.content"?: string[];
-  };
-}
+// The Markdown renderer and KaTeX, most of the page's JavaScript, load after the results do
+const loadConversationView = () => import("@/components/search/conversation-view");
+const ConversationView = nextDynamic(loadConversationView, { loading: ConversationSkeleton });
 
-interface SearchHit {
+// A hit of /api/search with summary: true
+interface SummaryHit {
   _id: string;
   highlight?: Record<string, string[]>;
-  inner_hits?: {
-    messages?: {
-      hits: {
-        hits: NestedInnerHit[];
-      };
-    };
-  };
-  _source: {
-    created_at: string;
-    model: string;
-    usage?: {
-      total_tokens?: number;
-      prompt_tokens?: number;
-      completion_tokens?: number;
-    };
-    messages?: Message[];
-  };
+  _source: { created_at: string; model: string; summary: ConversationSummary };
 }
+
 interface MappedSearchResult {
   id: string;
   created_at: string;
   model: string;
   highlightedModel?: string;
   highlightSnippet?: string;
-  usage?: {
-    total_tokens?: number;
-    prompt_tokens?: number;
-    completion_tokens?: number;
-  };
-  messages: Message[];
+  firstUserPrompt: string;
+  userMessagesCount: number;
 }
 
 // Create a separate component that uses useSearchParams
@@ -118,6 +95,8 @@ function HomeContent() {
   const [roles, setRoles] = useState<string[]>(initialRoles);
 
   const [searchResults, setSearchResults] = useState<MappedSearchResult[] | null>(null);
+  // The query the results are for: the box may already hold the next one
+  const [searchedQuery, setSearchedQuery] = useState("");
   const [searchMetadata, setSearchMetadata] = useState<{
     total: number;
     took: number;
@@ -197,22 +176,24 @@ function HomeContent() {
     if (selectedIdFromUrl === deletedId) {
       const params = new URLSearchParams(searchParams);
       params.delete("cid");
-      router.replace(`${pathname}?${params.toString()}`);
+      window.history.replaceState(null, "", `${pathname}?${params.toString()}`);
     }
   };
 
+  // The URL changes through the History API, which useSearchParams follows: the server has nothing to
+  // render for a new query or selection, and the router would ask it each time
   const handleSelectConversation = useCallback(
     (id: string) => {
       const params = new URLSearchParams(searchParams);
       params.set("cid", id);
       // On mobile, push so back goes to list; on desktop, replace to avoid history bloat
       if (isMobile) {
-        router.push(`${pathname}?${params.toString()}`);
+        window.history.pushState(null, "", `${pathname}?${params.toString()}`);
       } else {
-        router.replace(`${pathname}?${params.toString()}`);
+        window.history.replaceState(null, "", `${pathname}?${params.toString()}`);
       }
     },
-    [pathname, router, searchParams, isMobile],
+    [pathname, searchParams, isMobile],
   );
 
   const updateSearchParams = useCallback(
@@ -246,9 +227,9 @@ function HomeContent() {
       // Optionally preserve selected conversation id
       if (preserveCid && selectedIdFromUrl) params.set("cid", selectedIdFromUrl);
       else params.delete("cid");
-      router.replace(`${pathname}?${params.toString()}`);
+      window.history.replaceState(null, "", `${pathname}?${params.toString()}`);
     },
-    [query, timeRange, resultsSize, roles, searchParams, router, pathname, selectedIdFromUrl],
+    [query, timeRange, resultsSize, roles, searchParams, pathname, selectedIdFromUrl],
   );
 
   const handleSearch = useCallback(async () => {
@@ -263,6 +244,7 @@ function HomeContent() {
         timeRange,
         size: resultsSize,
         roles,
+        summary: true,
       };
 
       const response = await fetch("/api/search", {
@@ -273,6 +255,12 @@ function HomeContent() {
         body: JSON.stringify(body),
       });
 
+      // The session ended: the proxy no longer sees it on a navigation, which searching isn't anymore
+      if (response.status === 401) {
+        router.replace("/login");
+        return;
+      }
+
       const data = await response.json();
 
       // Check if we have valid search results
@@ -282,53 +270,25 @@ function HomeContent() {
         return;
       }
 
-      if (data.hits.hits.length > 0) {
-        const firstResult = data.hits.hits[0];
-
-        // Check if the first result has messages
-        if (firstResult._source?.messages) {
-        }
-      }
-
-      // Map search results to ConversationCard props
-      const mappedResults =
-        data.hits.hits.map((hit: SearchHit): MappedSearchResult => {
-          const highlight = hit.highlight ?? {};
-          const modelHighlight = highlight.model?.[0] ?? highlight["model.edge"]?.[0];
-
-          const messageHighlightMap = new Map<number, string>();
-          const innerHits = hit.inner_hits?.messages?.hits?.hits ?? [];
-          innerHits.forEach((innerHit) => {
-            const idx = innerHit._nested?.offset;
-            const fragments = innerHit.highlight?.content || innerHit.highlight?.["messages.content"];
-            if (typeof idx === "number" && fragments && fragments.length > 0) {
-              messageHighlightMap.set(idx, fragments[0]);
-            }
-          });
-
-          const messages = (hit._source?.messages || []).map((message, index) => ({
-            ...message,
-            highlightedContent: messageHighlightMap.get(index),
-          }));
-
+      const mappedResults = data.hits.hits.map((hit: SummaryHit): MappedSearchResult => {
+        const highlight = hit.highlight ?? {};
+        const highlightedModel = highlight.model?.[0] ?? highlight["model.edge"]?.[0];
+        return {
+          id: hit._id,
+          created_at: hit._source.created_at,
+          model: hit._source.model || "Unknown",
+          highlightedModel,
           // The list shows two lines: a fragment around the match, not the whole matching message
-          const snippetFromMessages =
-            highlight["messages.content"]?.[0] ??
-            (messageHighlightMap.size ? messageHighlightMap.values().next().value : undefined);
-
-          return {
-            id: hit._id,
-            created_at: hit._source?.created_at || new Date().toISOString(),
-            model: hit._source?.model || "Unknown",
-            highlightedModel: modelHighlight,
-            highlightSnippet: snippetFromMessages || modelHighlight,
-            usage: hit._source?.usage || undefined,
-            messages,
-          };
-        }) || [];
+          highlightSnippet: highlight["messages.content"]?.[0] ?? highlightedModel,
+          firstUserPrompt: hit._source.summary.first_user_prompt,
+          userMessagesCount: hit._source.summary.user_message_count,
+        };
+      });
 
       // Safely handle the search results
       setSearchResults(mappedResults);
+      setSearchedQuery(query);
+      void loadConversationView();
 
       // Safely handle the metadata
       setSearchMetadata({
@@ -344,7 +304,7 @@ function HomeContent() {
       setLoading(false);
       setInitialLoad(false);
     }
-  }, [query, timeRange, resultsSize, roles, updateSearchParams, isMobile, selectedIdFromUrl]);
+  }, [query, timeRange, resultsSize, roles, updateSearchParams, isMobile, selectedIdFromUrl, router]);
 
   // Create a memoized debounced function for search
   const debouncedSearch = useMemo(() => {
@@ -360,17 +320,15 @@ function HomeContent() {
     }, SEARCH_BEHAVIOR_DEFAULTS.filterDebounceMs);
   }, [handleSearch]);
 
-  // Initial load search: Fetch latest entries if query is initially empty
+  // Initial load search. An empty query fetches the latest conversations. On mount only: the search
+  // writes the URL, which gives handleSearch a new identity, and would then run a second time.
   useEffect(() => {
-    if (initialLoad) {
-      // On initial load, if query is empty (or not from URL persisting a specific search),
-      // handleSearch will send an empty query, which the backend now treats as 'fetch latest'.
-      // It fetches from the API: its setState calls are the loading state and the fetched results,
-      // the external-data case an effect is for, not state derived from props.
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      handleSearch();
-    }
-  }, [handleSearch, initialLoad]);
+    // It fetches from the API: its setState calls are the loading state and the fetched results,
+    // the external-data case an effect is for, not state derived from props.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    handleSearch();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Apply the debounced search when query changes, respecting minimum length unless query is empty
   useEffect(() => {
@@ -438,11 +396,6 @@ function HomeContent() {
     return () => window.removeEventListener("keydown", onTypeToSearch);
   }, []);
 
-  useEffect(() => {
-    if (searchResults && searchResults.length > 0) {
-    }
-  }, [searchResults]);
-
   return (
     <div
       className="flex flex-col h-screen"
@@ -507,7 +460,7 @@ function HomeContent() {
             )}
 
             {/* Desktop layout: sidebar + conversation, separated by shadcn Separator */}
-            {!loading && searchResults && searchResults.length > 0 && (
+            {!isMobile && !loading && searchResults && searchResults.length > 0 && (
               <div className="hidden sm:flex sm:flex-row sm:items-stretch">
                 {isSidebarOpen && (
                   <>
@@ -544,7 +497,8 @@ function HomeContent() {
                               model={result.model}
                               highlightedModel={result.highlightedModel}
                               highlightSnippet={result.highlightSnippet}
-                              messages={result.messages}
+                              firstUserPrompt={result.firstUserPrompt}
+                              userMessagesCount={result.userMessagesCount}
                               isActive={selectedIdFromUrl === result.id}
                               onSelect={handleSelectConversation}
                               onDelete={handleDeleteConversation}
@@ -563,14 +517,13 @@ function HomeContent() {
                       const active = searchResults.find((r) => r.id === selectedIdFromUrl);
                       if (!active) return null;
                       return (
-                        <ConversationCard
-                          key={active.id}
+                        <ConversationView
+                          key={`${active.id} ${searchedQuery}`}
                           id={active.id}
                           created_at={active.created_at}
                           model={active.model}
                           highlightedModel={active.highlightedModel}
-                          usage={active.usage}
-                          messages={active.messages}
+                          query={searchedQuery}
                           onShowSidebar={!isSidebarOpen ? () => setIsSidebarOpen(true) : undefined}
                           onDelete={handleDeleteConversation}
                           variant="flat"
@@ -598,7 +551,7 @@ function HomeContent() {
             )}
 
             {/* List (mobile) */}
-            {!loading && !selectedIdFromUrl && searchResults && searchResults.length > 0 && (
+            {isMobile && !loading && !selectedIdFromUrl && searchResults && searchResults.length > 0 && (
               <div className="sm:hidden">
                 <div>
                   {searchResults.map((result, idx) => (
@@ -609,7 +562,8 @@ function HomeContent() {
                         model={result.model}
                         highlightedModel={result.highlightedModel}
                         highlightSnippet={result.highlightSnippet}
-                        messages={result.messages}
+                        firstUserPrompt={result.firstUserPrompt}
+                        userMessagesCount={result.userMessagesCount}
                         isActive={selectedIdFromUrl === result.id}
                         onSelect={handleSelectConversation}
                         onDelete={handleDeleteConversation}
@@ -623,20 +577,19 @@ function HomeContent() {
             )}
 
             {/* Detail (mobile) */}
-            {!loading && selectedIdFromUrl && searchResults && (
+            {isMobile && !loading && selectedIdFromUrl && searchResults && (
               <div className="sm:hidden">
                 {(() => {
                   const active = searchResults.find((r) => r.id === selectedIdFromUrl);
                   if (!active) return null;
                   return (
-                    <ConversationCard
-                      key={active.id}
+                    <ConversationView
+                      key={`${active.id} ${searchedQuery}`}
                       id={active.id}
                       created_at={active.created_at}
                       model={active.model}
                       highlightedModel={active.highlightedModel}
-                      usage={active.usage}
-                      messages={active.messages}
+                      query={searchedQuery}
                       onDelete={handleDeleteConversation}
                     />
                   );
@@ -677,7 +630,7 @@ function HomeContent() {
                   // Always clear selection to return to list on mobile
                   const params = new URLSearchParams(searchParams);
                   params.delete("cid");
-                  router.replace(`${pathname}?${params.toString()}`);
+                  window.history.replaceState(null, "", `${pathname}?${params.toString()}`);
                 }}
                 aria-label="Back to results"
               >
