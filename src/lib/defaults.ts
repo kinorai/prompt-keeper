@@ -27,6 +27,9 @@ export const POSTGRES_SEARCH = {
   snippet: { size: 90, count: 2 },
 } as const;
 
+// Characters of the first prompt a search summary carries: the list shows it on two lines
+export const SUMMARY_PROMPT_LENGTH = 300;
+
 // With the Postgres backend the app drains the outbox itself (only deleted conversations' images
 // are left to clean up), so it polls far less often than the OpenSearch worker
 export const IN_PROCESS_OUTBOX_POLL_INTERVAL_MS = 15000;

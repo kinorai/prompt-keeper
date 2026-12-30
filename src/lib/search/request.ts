@@ -5,6 +5,8 @@ import { countTerms, parseSearchQuery } from "@/lib/search/query-parser";
 // What /api/search asks for, once the body is validated and the magic filters (role:, model:)
 // are taken out of the query text. Both backends take this.
 export interface SearchRequest {
+  // One conversation, whether or not the query matches it: the query then only highlights
+  id?: string;
   // The query text without the magic filters; empty lists everything
   text: string;
   size: number;
@@ -131,6 +133,12 @@ function extractMagicFilters(query: string): { text: string; roles: string[]; mo
   }
 
   return { text: text.replace(/\s+/g, " ").trim(), roles, models };
+}
+
+// GET /api/search/<id>?q=<query>: the conversation, with the query's matches highlighted
+export function parseConversationRequest(id: string, query: string | null): SearchRequest | { error: string } {
+  const request = parseSearchRequest({ query, size: 1 });
+  return "error" in request ? request : { ...request, id, roles: [], models: [], timeRange: null };
 }
 
 export function parseSearchRequest(body: Record<string, unknown>): SearchRequest | { error: string } {

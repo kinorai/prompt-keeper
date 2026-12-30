@@ -4,8 +4,38 @@ import getPrisma from "@/lib/prisma";
 import { requireAuth } from "@/lib/request-auth";
 import { STORED_IMAGE_KEY_PREFIX } from "@/lib/image-types";
 import { isOpenSearchBackend } from "@/lib/search/backend";
+import { searchOpenSearch } from "@/lib/search/opensearch";
+import { searchPostgres } from "@/lib/search/postgres";
+import { parseConversationRequest } from "@/lib/search/request";
+import { signHitImages } from "@/lib/search/sign-images";
 
-const log = createLogger("api:search:delete");
+const log = createLogger("api:search:conversation");
+
+export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const unauthorized = await requireAuth(req);
+  if (unauthorized) {
+    return unauthorized;
+  }
+
+  try {
+    const { id } = await params;
+    const request = parseConversationRequest(id, req.nextUrl.searchParams.get("q"));
+    if ("error" in request) {
+      return NextResponse.json({ error: request.error }, { status: 400 });
+    }
+
+    const { hits } = isOpenSearchBackend() ? await searchOpenSearch(request) : await searchPostgres(request);
+    if (hits.length === 0) {
+      return NextResponse.json({ error: "Conversation not found" }, { status: 404 });
+    }
+
+    await signHitImages(hits);
+    return NextResponse.json(hits[0]);
+  } catch (error) {
+    log.error(error, "[Conversation API Error]");
+    return NextResponse.json({ error: "Failed to load conversation" }, { status: 500 });
+  }
+}
 
 function collectStoredImageKeys(contents: unknown[]): string[] {
   const keys = new Set<string>();

@@ -2,6 +2,7 @@
 process.env.SEARCH_BACKEND = "opensearch";
 
 import { POST } from "@/app/api/search/route";
+import { GET } from "@/app/api/search/[id]/route";
 import { NextRequest, NextResponse } from "next/server";
 import { SEARCH_HIGHLIGHT_POST_TAG, SEARCH_HIGHLIGHT_PRE_TAG } from "@/lib/search-highlights";
 
@@ -102,6 +103,22 @@ describe("Search API Route", () => {
         post_tags: [SEARCH_HIGHLIGHT_POST_TAG],
       }),
     );
+  });
+
+  it("fetches one conversation by id, the query only highlighting it", async () => {
+    (opensearchClient.search as jest.Mock).mockResolvedValueOnce({
+      body: { hits: { total: { value: 1 }, hits: [{ _id: "1", _source: { messages: [] } }] }, took: 1 },
+    });
+
+    const response = await GET(new NextRequest("http://localhost/api/search/1?q=hello"), {
+      params: Promise.resolve({ id: "1" }),
+    });
+
+    expect(response.status).toBe(200);
+    const { bool } = (opensearchClient.search as jest.Mock).mock.calls[0][0].body.query;
+    expect(bool.must).toEqual([]);
+    expect(bool.should).toHaveLength(1);
+    expect(bool.filter).toEqual([{ ids: { values: ["1"] } }]);
   });
 
   it("should handle role: filter extraction", async () => {

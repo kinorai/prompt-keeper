@@ -12,6 +12,12 @@
 Both take the same request (`src/lib/search/request.ts`) and return the same response shape
 (`src/lib/search/types.ts`, OpenSearch's search response, which the UI was written against).
 
+A hit carries every message of its conversation. With `"summary": true` in the body it carries
+`_source.summary` instead (the start of the first prompt, the number of user messages): the results
+list needs no more, and 40 conversations are about 5 KB on the wire instead of 300 KB.
+`GET /api/search/<id>?q=<query>` returns one conversation, as a hit with its messages, the query's
+matches highlighted. The UI loads the open conversation from it.
+
 ## Query syntax
 
 Parsed by `src/lib/search/query-parser.ts` with the rules of OpenSearch's `simple_query_string`
