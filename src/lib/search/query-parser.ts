@@ -76,6 +76,13 @@ function readFuzziness(state: ParseState) {
   while (state.pos < state.input.length && /\d/.test(state.input[state.pos])) state.pos++;
 }
 
+// Not /\*+$/, which is quadratic on a long run of asterisks
+function withoutTrailingAsterisks(text: string): string {
+  let end = text.length;
+  while (text[end - 1] === "*") end--;
+  return text.slice(0, end);
+}
+
 function readTerm(state: ParseState): QueryNode | null {
   let raw = "";
   while (state.pos < state.input.length) {
@@ -91,7 +98,7 @@ function readTerm(state: ParseState): QueryNode | null {
   }
   readFuzziness(state);
   const forcePrefix = raw.endsWith("*");
-  return wordsNode(raw.replace(/\*+$/, ""), false, forcePrefix);
+  return wordsNode(withoutTrailingAsterisks(raw), false, forcePrefix);
 }
 
 function readPhrase(state: ParseState): QueryNode | null {
@@ -105,7 +112,7 @@ function readPhrase(state: ParseState): QueryNode | null {
   state.pos++; // closing quote, if any
   readFuzziness(state);
   const forcePrefix = raw.trimEnd().endsWith("*");
-  return wordsNode(raw.replace(/\*+\s*$/, ""), true, forcePrefix);
+  return wordsNode(forcePrefix ? withoutTrailingAsterisks(raw.trimEnd()) : raw, true, forcePrefix);
 }
 
 // Combines left to right without precedence, like Lucene's SimpleQueryParser: `a b | c` is (a AND b) OR c
