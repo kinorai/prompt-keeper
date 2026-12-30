@@ -1,13 +1,14 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, useRef } from "react";
 import { ModelBadge } from "@/components/badges";
 import { cn } from "@/lib/utils";
 import { Copy, MessageSquare, Share2, Trash2 } from "lucide-react";
 import { KebabMenu } from "@/components/kebab-menu";
 import { format, isSameDay, isThisWeek, isYesterday } from "date-fns";
 import { copyToClipboard } from "@/lib/clipboard";
-import { buildConversationMarkdown, buildConversationPlainText, extractTextFromContent } from "@/lib/conversation";
+import { buildConversationMarkdown, buildConversationPlainText } from "@/lib/conversation";
+import { fetchConversationMessages } from "@/lib/conversation-client";
 import type { Message } from "@/components/search/conversation-card";
 
 import { toast } from "sonner";
@@ -19,7 +20,8 @@ export interface ConversationListItemProps {
   model: string;
   highlightedModel?: string;
   highlightSnippet?: string;
-  messages: Message[];
+  firstUserPrompt: string;
+  userMessagesCount: number;
 
   isActive?: boolean;
   onSelect?: (id: string) => void;
@@ -46,19 +48,14 @@ export function ConversationListItem({
   model,
   highlightedModel,
   highlightSnippet,
-  messages,
+  firstUserPrompt,
+  userMessagesCount,
   isActive = false,
   onSelect,
   onDelete,
   variant = "card",
 }: ConversationListItemProps) {
   const createdDate = useMemo(() => new Date(created_at), [created_at]);
-  const userMessagesCount = useMemo(() => messages.filter((m) => m.role === "user").length, [messages]);
-  const firstUserPrompt = useMemo(() => {
-    const msg = messages.find((m) => m.role === "user");
-    return msg ? extractTextFromContent(msg.content) : "";
-  }, [messages]);
-
   const snippetSegments = useMemo(() => {
     if (!highlightSnippet) return null;
     return splitHighlightSegments(highlightSnippet);
@@ -68,20 +65,30 @@ export function ConversationListItem({
     return splitHighlightSegments(highlightedModel);
   }, [highlightedModel]);
 
-  const getFullConversationText = () => buildConversationPlainText(messages);
-  const getShareableMarkdown = () => buildConversationMarkdown({ model, created_at: createdDate, messages });
+  // Loaded when the menu opens, so Copy and Share have the text while the tap still counts as one
+  const messagesRef = useRef<Promise<Message[]> | null>(null);
+  const loadMessages = () => {
+    messagesRef.current ??= fetchConversationMessages(id).catch((error) => {
+      messagesRef.current = null;
+      throw error;
+    });
+    return messagesRef.current;
+  };
+
+  const getFullConversationText = () => loadMessages().then(buildConversationPlainText);
+  const getShareableMarkdown = () =>
+    loadMessages().then((messages) => buildConversationMarkdown({ model, created_at: createdDate, messages }));
   const handleShare = async () => {
-    const text = getShareableMarkdown();
     if (navigator.share) {
       try {
-        await navigator.share({ title: `Conversation with ${model}`, text });
+        await navigator.share({ title: `Conversation with ${model}`, text: await getShareableMarkdown() });
         return;
       } catch (e) {
         console.error(e);
         toast.error("Failed to share");
       }
     }
-    copyToClipboard(text, "Conversation copied for sharing");
+    copyToClipboard(getShareableMarkdown(), "Conversation copied for sharing");
   };
 
   const handleDelete = async () => {
@@ -152,6 +159,8 @@ export function ConversationListItem({
       {/* Mobile-only context menu positioned below the date at the top-right */}
       <div className="absolute right-3 top-8 sm:hidden">
         <KebabMenu
+          // A failure shows when Copy or Share asks again
+          onOpen={() => void loadMessages().catch(() => {})}
           actions={[
             {
               id: "copy",
