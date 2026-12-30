@@ -3,13 +3,13 @@ delete process.env.SEARCH_BACKEND;
 
 import { NextRequest } from "next/server";
 import { POST as search } from "@/app/api/search/route";
-import { DELETE } from "@/app/api/search/[id]/route";
+import { DELETE, GET } from "@/app/api/search/[id]/route";
 import { GET as readyz } from "@/app/api/readyz/route";
 import { processEvent } from "@/lib/outbox";
 import { getSearchBackend } from "@/lib/search/backend";
 import { searchPostgres } from "@/lib/search/postgres";
 import { searchOpenSearch } from "@/lib/search/opensearch";
-import { deleteFile } from "@/lib/s3";
+import { deleteFile, getPresignedUrl } from "@/lib/s3";
 import { getOpenSearchClient } from "@/lib/opensearch";
 
 jest.mock("@/lib/auth", () => ({
@@ -128,6 +128,70 @@ describe("Postgres search backend", () => {
     expect(searchPostgres).toHaveBeenCalledWith(expect.objectContaining({ text: "bread" }));
     expect(searchOpenSearch).not.toHaveBeenCalled();
     expect((await response.json()).took).toBe(3);
+  });
+
+  const STORED_IMAGE = "s3://conversations/images/2026/10/a.png";
+  const storedHit = () => ({
+    _id: "conv",
+    _source: {
+      model: "gpt-5",
+      messages: [
+        { role: "system", content: "Be brief" },
+        {
+          role: "user",
+          content: "p".repeat(400),
+          multimodal_content: [
+            { type: "text", text: "p".repeat(400) },
+            { type: "image_url", image_url: { url: STORED_IMAGE } },
+          ],
+        },
+        { role: "assistant", content: "Answer" },
+        { role: "user", content: "Second" },
+      ],
+    },
+    highlight: { "messages.content": ["a fragment"] },
+    inner_hits: { messages: { hits: { total: { value: 1, relation: "eq" }, hits: [] } } },
+  });
+  const oneResult = () => ({ hits: [storedHit()], total: { value: 1, relation: "eq" }, took: 3 });
+  const searchFor = async (body: object) => {
+    const request = new NextRequest("http://localhost/api/search", { method: "POST", body: JSON.stringify(body) });
+    return (await (await search(request)).json()).hits.hits[0];
+  };
+  const openConversation = (query: string) =>
+    GET(new NextRequest(`http://localhost/api/search/conv?q=${encodeURIComponent(query)}`), {
+      params: Promise.resolve({ id: "conv" }),
+    });
+
+  it("gives the results list a summary, without the messages", async () => {
+    jest.mocked(searchPostgres).mockResolvedValueOnce(oneResult());
+    expect(await searchFor({ query: "p", summary: true })).toEqual({
+      _id: "conv",
+      _source: { model: "gpt-5", summary: { first_user_prompt: "p".repeat(300), user_message_count: 2 } },
+      highlight: { "messages.content": ["a fragment"] },
+    });
+    expect(getPresignedUrl).not.toHaveBeenCalled();
+  });
+
+  it("still sends the messages to a caller that asks for no summary", async () => {
+    jest.mocked(searchPostgres).mockResolvedValueOnce(oneResult());
+    expect((await searchFor({ query: "p" }))._source.messages).toHaveLength(4);
+  });
+
+  it("returns one conversation with its images signed, whatever the search filtered on", async () => {
+    jest.mocked(searchPostgres).mockResolvedValueOnce(oneResult());
+    jest.mocked(getPresignedUrl).mockResolvedValueOnce("https://s3/signed");
+    const response = await openConversation("role:user model:other bread");
+    expect(response.status).toBe(200);
+    const [, message] = (await response.json())._source.messages;
+    expect(message.content[1].image_url).toEqual({ url: "https://s3/signed", renderable: true });
+    expect(searchPostgres).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "conv", text: "bread", roles: [], models: [], timeRange: null }),
+    );
+  });
+
+  it("answers 404 for a conversation that does not exist and 400 for a query too long", async () => {
+    expect((await openConversation("")).status).toBe(404);
+    expect((await openConversation("a ".repeat(501))).status).toBe(400);
   });
 
   it("is ready when Postgres answers, without asking OpenSearch", async () => {

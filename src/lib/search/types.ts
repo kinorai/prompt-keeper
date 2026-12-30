@@ -13,6 +13,13 @@ export interface SearchHit {
   [key: string]: unknown;
 }
 
+// What the results list shows of a conversation's messages
+export interface ConversationSummary {
+  // Cut to SUMMARY_PROMPT_LENGTH characters
+  first_user_prompt: string;
+  user_message_count: number;
+}
+
 export interface SearchResults {
   hits: SearchHit[];
   total: { value: number; relation?: string };

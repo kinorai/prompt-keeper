@@ -130,6 +130,22 @@ describe("searchPostgres", () => {
     expect(pageQuery().sql).not.toContain("WHERE");
   });
 
+  it("finds a conversation by id, even one the query does not match", async () => {
+    answer({ page: [conversation("c1")], total: 1, messages: [message("c1", 0, "user", "hello", false)] });
+    const { hits } = await searchPostgres({
+      ...parseSearchRequest({ query: "bread", size: 1 }),
+      id: "c1",
+    } as SearchRequest);
+    expect(hits).toHaveLength(1);
+    const page = queryRaw.mock.calls.map(sqlOf).find(({ sql }) => sql.includes("ORDER BY c.created_at DESC"))!;
+    expect(page.sql).toContain("WHERE c.id = ");
+    expect(page.sql).not.toContain("search_tsv");
+    // A lone emoji finds nothing in a search, but must not hide the conversation it is opened from
+    expect(
+      (await searchPostgres({ ...parseSearchRequest({ query: "🍞", size: 1 }), id: "c1" } as SearchRequest)).hits,
+    ).toHaveLength(1);
+  });
+
   it("reports totals past 10,000 as a lower bound, like OpenSearch", async () => {
     answer({ page: [], total: 10001, messages: [] });
     expect((await search({ query: "the" })).total).toEqual({ value: 10000, relation: "gte" });

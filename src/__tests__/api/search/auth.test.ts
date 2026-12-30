@@ -3,7 +3,7 @@ process.env.SEARCH_BACKEND = "opensearch";
 
 import { NextRequest } from "next/server";
 import { POST } from "@/app/api/search/route";
-import { DELETE } from "@/app/api/search/[id]/route";
+import { DELETE, GET } from "@/app/api/search/[id]/route";
 import { auth } from "@/lib/auth";
 import { getOpenSearchClient } from "@/lib/opensearch";
 import getPrisma from "@/lib/prisma";
@@ -48,6 +48,15 @@ describe("search route authentication", () => {
 
     expect(response.status).toBe(401);
     expect(getSession).toHaveBeenCalledWith({ headers: req.headers, query: { disableRefresh: true } });
+    expect(getOpenSearchClient().search).not.toHaveBeenCalled();
+  });
+
+  it("GET /api/search/[id] returns 401 for a forged session cookie", async () => {
+    const req = new NextRequest("http://localhost/api/search/some-id", { headers: { cookie: FORGED_COOKIE } });
+
+    const response = await GET(req, { params: Promise.resolve({ id: "some-id" }) });
+
+    expect(response.status).toBe(401);
     expect(getOpenSearchClient().search).not.toHaveBeenCalled();
   });
 

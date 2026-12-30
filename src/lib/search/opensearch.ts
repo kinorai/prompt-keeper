@@ -179,6 +179,12 @@ export async function searchOpenSearch(request: SearchRequest): Promise<SearchRe
 
   // Filters
 
+  // One conversation: the text search moves to should, so it highlights without having to match
+  if (request.id) {
+    esQueryBody.bool.should = esQueryBody.bool.must.splice(0);
+    esQueryBody.bool.filter.push({ ids: { values: [request.id] } });
+  }
+
   // Roles
   if (request.roles.length > 0) {
     esQueryBody.bool.filter.push({

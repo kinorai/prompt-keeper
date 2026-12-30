@@ -75,6 +75,7 @@ function timeFilter(timeRange: TimeFilter): Prisma.Sql {
 
 // The WHERE clause that selects the matching conversations (alias c)
 function conversationFilters(request: SearchRequest, query: QueryNode | null, matchingModels: string[]): Prisma.Sql {
+  if (request.id) return Prisma.sql`WHERE c.id = ${request.id}`;
   const conditions: Prisma.Sql[] = [];
   if (query) {
     // Like OpenSearch: every word in one message, or every word in the model name
@@ -163,7 +164,8 @@ export async function searchPostgres(request: SearchRequest): Promise<SearchResu
   const prisma = getPrisma();
   const query = request.text ? parseSearchQuery(request.text) : null;
   // Text with no word in it (an emoji, a lone quote) matches nothing, as in OpenSearch, rather than everything
-  if (request.text && !query) return { hits: [], total: { value: 0, relation: "eq" }, took: Date.now() - startTime };
+  if (request.text && !query && !request.id)
+    return { hits: [], total: { value: 0, relation: "eq" }, took: Date.now() - startTime };
   // No substring matches in model names: OpenSearch only has them for message content (its ngram
   // field), and "mini" must not find every gemini model
   const matchingModels = query ? (await distinctModels()).filter((model) => matchesQuery(model, query, false)) : [];
